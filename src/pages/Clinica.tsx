@@ -39,10 +39,11 @@ export function Clinica() {
             { id: 'historial', label: 'Historial clínico' }, { id: 'atencion', label: 'Registrar atención' },
             { id: 'odontograma', label: 'Odontograma' }, { id: 'tratamientos', label: 'Plan de tratamientos' },
           ]} />
-          {tab === 'historial' && <Historial pacienteId={p.id} />}
-          {tab === 'atencion' && <RegistroAtencion pacienteId={p.id} alGuardar={() => setTab('historial')} />}
-          {tab === 'odontograma' && <OdontogramaTab pacienteId={p.id} />}
-          {tab === 'tratamientos' && <Tratamientos pacienteId={p.id} />}
+          {/* key={p.id}: al cambiar de paciente se descarta lo escrito para el anterior */}
+          {tab === 'historial' && <Historial key={p.id} pacienteId={p.id} />}
+          {tab === 'atencion' && <RegistroAtencion key={p.id} pacienteId={p.id} alGuardar={() => setTab('historial')} />}
+          {tab === 'odontograma' && <OdontogramaTab key={p.id} pacienteId={p.id} />}
+          {tab === 'tratamientos' && <Tratamientos key={p.id} pacienteId={p.id} />}
         </>
       )}
     </>
@@ -175,13 +176,15 @@ const ESTADO_TRAT: Record<EstadoTratamiento, string> = {
 }
 
 function Tratamientos({ pacienteId }: { pacienteId: string }) {
-  const { tratamientos, odontologos, cambiarEstadoTratamiento, saldoTratamiento, aviso } = useStore()
+  const { tratamientos, atenciones, odontologos, cambiarEstadoTratamiento, saldoTratamiento, aviso } = useStore()
   const [nuevo, setNuevo] = useState(false)
   const lista = tratamientos.filter((t) => t.pacienteId === pacienteId)
   const total = lista.reduce((s, t) => s + t.costo, 0)
+  const sinAtencion = !atenciones.some((a) => a.pacienteId === pacienteId)
 
   return (
-    <Card titulo="Plan y seguimiento de tratamientos" acciones={<Btn onClick={() => setNuevo(true)}><Plus size={16} /> Indicar tratamiento</Btn>}>
+    <Card titulo="Plan y seguimiento de tratamientos" acciones={<Btn onClick={() => setNuevo(true)} disabled={sinAtencion}><Plus size={16} /> Indicar tratamiento</Btn>}>
+      {sinAtencion && <div className="mb-3"><Alerta tipo="info">Para indicar un tratamiento, primero registra una atención de este paciente.</Alerta></div>}
       {lista.length === 0 ? <Vacio>Sin tratamientos indicados.</Vacio> : (
         <Tabla>
           <thead><tr><Th>Descripción</Th><Th>Pieza</Th><Th>Fecha</Th><Th>Odontólogo</Th><Th className="text-right">Costo</Th><Th className="text-right">Saldo</Th><Th>Estado</Th></tr></thead>
@@ -228,7 +231,8 @@ function NuevoTratamiento({ pacienteId, onCerrar }: { pacienteId: string; onCerr
   const guardar = () => {
     setIntento(true)
     if (errCosto || !desc.trim()) return
-    agregarTratamiento({ pacienteId, odontologoId: odId, servicioId: sId, descripcion: desc.trim(), pieza: pieza.trim() || '—', fecha: fechaISO(new Date()), costo: costoN, estado: 'Pendiente' })
+    const r = agregarTratamiento({ pacienteId, odontologoId: odId, servicioId: sId, descripcion: desc.trim(), pieza: pieza.trim() || '—', fecha: fechaISO(new Date()), costo: costoN, estado: 'Pendiente' })
+    if (r) return aviso(r, 'error')
     aviso('Tratamiento agregado al plan.')
     onCerrar()
   }

@@ -32,6 +32,13 @@ export const aMin = (hm: string) => {
 }
 export const deMin = (n: number) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`
 
+/** ¿Se superponen dos bloques del mismo día? (hora de inicio 'HH:mm' y duración en minutos) */
+export const seSolapan = (inicioA: string, durA: number, inicioB: string, durB: number) =>
+  aMin(inicioA) < aMin(inicioB) + durB && aMin(inicioB) < aMin(inicioA) + durA
+
+/** Horas que faltan para 'YYYY-MM-DDTHH:mm' (negativo si ya pasó) */
+export const horasHasta = (inicio: string) => (new Date(inicio).getTime() - Date.now()) / 36e5
+
 export const soles = (n: number) =>
   'S/ ' + n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 

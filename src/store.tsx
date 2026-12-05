@@ -6,7 +6,7 @@ import type {
 import {
   ATENCIONES, HORARIOS, ODONTOGRAMAS, ODONTOLOGOS, PACIENTES, PAGOS, SERVICIOS, TRATAMIENTOS, USUARIOS, crearCitas,
 } from './data/mock'
-import { HORAS_ANTICIPACION, aMin, dateTimeISO, deMin, ocupaHorario, parseFecha } from './lib/utils'
+import { DIAS, HORAS_ANTICIPACION, aMin, dateTimeISO, deMin, horasHasta, ocupaHorario, parseFecha, seSolapan } from './lib/utils'
 
 export const PERMISOS: Record<Rol, Pagina[]> = {
   admin: ['dashboard', 'pacientes', 'personal', 'citas', 'clinica', 'finanzas', 'admin'],
@@ -54,20 +54,22 @@ interface Store {
   docExiste: (tipo: string, doc: string, ignorarId?: string) => boolean
   guardarPaciente: (p: NuevoPaciente, id?: string) => Paciente
   guardarAntecedentes: (pacienteId: string, a: Antecedentes) => void
-  guardarOdontologo: (o: Omit<Odontologo, 'id'>, id?: string) => void
+  guardarOdontologo: (o: Omit<Odontologo, 'id'>, id?: string) => string | null
   agregarHorario: (h: Omit<Horario, 'id'>) => string | null
-  quitarHorario: (id: string) => void
+  quitarHorario: (id: string) => string | null
   slotsDisponibles: (odontologoId: string, fecha: string, ignorarCitaId?: string) => string[]
   crearCita: (c: Omit<Cita, 'id' | 'estado' | 'duracion'>) => string | null
   reprogramarCita: (id: string, odontologoId: string, fecha: string, hora: string) => string | null
   cancelarCita: (id: string) => 'Cancelada' | 'Perdida'
-  registrarAsistencia: (id: string, estado: 'Asistió' | 'No asistió' | 'Programada') => void
+  registrarAsistencia: (id: string, estado: 'Asistió' | 'No asistió' | 'Programada') => string | null
   agendaDia: (odontologoId: string, fecha: string, ignorarCitaId?: string) => SlotAgenda[]
   conflictoCita: (odontologoId: string, fecha: string, hora: string, ignorarCitaId?: string) => Cita | undefined
+  conflictoPaciente: (pacienteId: string, fecha: string, hora: string, ignorarCitaId?: string) => Cita | undefined
+  bloqueoReprogramacion: (cita: Cita) => string | null
   recordatorios: RecordatorioEnviado[]
   enviarRecordatorio: (citaId: string, canal?: 'WhatsApp' | 'Correo') => void
   guardarAtencion: (a: Omit<Atencion, 'id'>) => void
-  agregarTratamiento: (t: Omit<Tratamiento, 'id'>) => void
+  agregarTratamiento: (t: Omit<Tratamiento, 'id'>) => string | null
   cambiarEstadoTratamiento: (id: string, e: EstadoTratamiento) => void
   marcarDiente: (pacienteId: string, pieza: string, estado: EstadoDiente) => void
   saldoTratamiento: (id: string) => number
@@ -155,10 +157,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setPacientes((ps) => ps.map((p) => (p.id === pacienteId ? { ...p, antecedentes: a } : p)))
   }, [])
 
+  /** Citas programadas que todavía no ocurren para un odontólogo */
+  const citasPendientes = useCallback((odontologoId: string) => {
+    const ahora = dateTimeISO(new Date())
+    return citas.filter((c) => c.odontologoId === odontologoId && c.estado === 'Programada' && c.inicio > ahora)
+  }, [citas])
+
   const guardarOdontologo = useCallback((o: Omit<Odontologo, 'id'>, id?: string) => {
-    if (id) setOdontologos((os) => os.map((x) => (x.id === id ? { ...x, ...o } : x)))
-    else setOdontologos((os) => [...os, { ...o, id: nuevoId('o') }])
-  }, [])
+    if (id) {
+      const desactiva = !o.activo && odontologos.find((x) => x.id === id)?.activo
+      const n = desactiva ? citasPendientes(id).length : 0
+      if (n > 0) return `No se puede desactivar: tiene ${n} cita(s) programada(s). Reprográmalas o cancélalas primero.`
+      setOdontologos((os) => os.map((x) => (x.id === id ? { ...x, ...o } : x)))
+    } else setOdontologos((os) => [...os, { ...o, id: nuevoId('o') }])
+    return null
+  }, [odontologos, citasPendientes])
 
   const agregarHorario = useCallback((h: Omit<Horario, 'id'>) => {
     const ini = aMin(h.inicio)
@@ -173,7 +186,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return null
   }, [horarios])
 
-  const quitarHorario = useCallback((id: string) => setHorarios((hs) => hs.filter((h) => h.id !== id)), [])
+  const quitarHorario = useCallback((id: string) => {
+    const h = horarios.find((x) => x.id === id)
+    if (!h) return null
+    const n = citasPendientes(h.odontologoId).filter(
+      (c) => parseFecha(c.inicio.slice(0, 10)).getDay() === h.dia
+        && seSolapan(c.inicio.slice(11, 16), c.duracion, h.inicio, aMin(h.fin) - aMin(h.inicio)),
+    ).length
+    if (n > 0) return `No se puede quitar el turno del ${DIAS[h.dia].toLowerCase()} ${h.inicio}–${h.fin}: tiene ${n} cita(s) programada(s). Reprográmalas o cancélalas primero.`
+    setHorarios((hs) => hs.filter((x) => x.id !== id))
+    return null
+  }, [horarios, citasPendientes])
+
+  /** HU26: cita del odontólogo que se superpone con el bloque (compara intervalos, no solo la hora de inicio) */
+  const conflictoCita = useCallback((odontologoId: string, fecha: string, hora: string, ignorarCitaId?: string) =>
+    citas.find((c) => c.id !== ignorarCitaId && c.odontologoId === odontologoId && c.inicio.slice(0, 10) === fecha
+      && ocupaHorario(c) && seSolapan(c.inicio.slice(11, 16), c.duracion, hora, 30)),
+  [citas])
+
+  /** Cita vigente o atendida del mismo paciente que se superpone, con cualquier odontólogo */
+  const conflictoPaciente = useCallback((pacienteId: string, fecha: string, hora: string, ignorarCitaId?: string) =>
+    citas.find((c) => c.id !== ignorarCitaId && c.pacienteId === pacienteId && c.inicio.slice(0, 10) === fecha
+      && (c.estado === 'Programada' || c.estado === 'Asistió') && seSolapan(c.inicio.slice(11, 16), c.duracion, hora, 30)),
+  [citas])
 
   const slotsDisponibles = useCallback((odontologoId: string, fecha: string, ignorarCitaId?: string) => {
     const o = odontologos.find((x) => x.id === odontologoId)
@@ -187,20 +222,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .forEach((h) => {
         for (let t = aMin(h.inicio); t + 30 <= aMin(h.fin); t += 30) {
           const hm = deMin(t)
-          const inicio = `${fecha}T${hm}`
-          const ocupado = citas.some(
-            (c) => c.id !== ignorarCitaId && c.odontologoId === odontologoId && c.inicio === inicio && ocupaHorario(c),
-          )
-          if (!ocupado && inicio > ahora) res.push(hm)
+          if (!conflictoCita(odontologoId, fecha, hm, ignorarCitaId) && `${fecha}T${hm}` > ahora) res.push(hm)
         }
       })
     return res
-  }, [odontologos, horarios, citas])
-
-  /** HU26: cita que bloquea ese odontólogo / fecha / bloque horario */
-  const conflictoCita = useCallback((odontologoId: string, fecha: string, hora: string, ignorarCitaId?: string) =>
-    citas.find((c) => c.id !== ignorarCitaId && c.odontologoId === odontologoId && c.inicio === `${fecha}T${hora}` && ocupaHorario(c)),
-  [citas])
+  }, [odontologos, horarios, conflictoCita])
 
   /** Todos los bloques del día del odontólogo, marcando libres / ocupados / pasados */
   const agendaDia = useCallback((odontologoId: string, fecha: string, ignorarCitaId?: string): SlotAgenda[] => {
@@ -226,30 +252,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const fecha = c.inicio.slice(0, 10)
     const hm = c.inicio.slice(11, 16)
     if (conflictoCita(c.odontologoId, fecha, hm)) return 'Conflicto de horario: el odontólogo ya tiene una cita en ese bloque.'
+    if (conflictoPaciente(c.pacienteId, fecha, hm)) return 'Conflicto de horario: el paciente ya tiene otra cita a esa hora.'
     if (!slotsDisponibles(c.odontologoId, fecha).includes(hm)) return 'Ese horario no está disponible. Elige otro bloque.'
     setCitas((cs) => [...cs, { ...c, id: nuevoId('c'), estado: 'Programada', duracion: 30 }])
     return null
-  }, [slotsDisponibles, conflictoCita])
+  }, [slotsDisponibles, conflictoCita, conflictoPaciente])
+
+  /** HU05 / HU11: el paciente respeta el plazo de anticipación; nadie reprograma una cita que ya pasó */
+  const bloqueoReprogramacion = useCallback((c: Cita) => {
+    if (c.estado !== 'Programada') return 'Solo se pueden reprogramar citas programadas.'
+    const horas = horasHasta(c.inicio)
+    if (horas <= 0) return 'La hora de la cita ya pasó: no se puede reprogramar.'
+    if (usuario?.rol === 'paciente' && horas < HORAS_ANTICIPACION) return `Solo puedes reprogramar con al menos ${HORAS_ANTICIPACION} horas de anticipación.`
+    return null
+  }, [usuario])
 
   const reprogramarCita = useCallback((id: string, odontologoId: string, fecha: string, hora: string) => {
+    const actual = citas.find((c) => c.id === id)
+    if (!actual) return 'La cita no existe.'
+    const bloqueo = bloqueoReprogramacion(actual)
+    if (bloqueo) return bloqueo
     if (conflictoCita(odontologoId, fecha, hora, id)) return 'Conflicto de horario: el odontólogo ya tiene una cita en ese bloque.'
+    if (conflictoPaciente(actual.pacienteId, fecha, hora, id)) return 'Conflicto de horario: el paciente ya tiene otra cita a esa hora.'
     if (!slotsDisponibles(odontologoId, fecha, id).includes(hora)) return 'El odontólogo no tiene disponibilidad en ese horario.'
     setCitas((cs) => cs.map((c) => (c.id === id ? { ...c, odontologoId, inicio: `${fecha}T${hora}`, estado: 'Programada' } : c)))
     return null
-  }, [slotsDisponibles, conflictoCita])
+  }, [citas, slotsDisponibles, conflictoCita, conflictoPaciente, bloqueoReprogramacion])
 
   const cancelarCita = useCallback((id: string) => {
     const c = citas.find((x) => x.id === id)!
-    const horas = (new Date(c.inicio).getTime() - Date.now()) / 36e5
-    const estado = horas >= HORAS_ANTICIPACION ? 'Cancelada' : 'Perdida'
+    const estado = horasHasta(c.inicio) >= HORAS_ANTICIPACION ? 'Cancelada' : 'Perdida'
     setCitas((cs) => cs.map((x) => (x.id === id ? { ...x, estado } : x)))
     return estado
   }, [citas])
 
   /** HU27: asistencia (también permite revertir a Programada) */
   const registrarAsistencia = useCallback((id: string, estado: 'Asistió' | 'No asistió' | 'Programada') => {
+    const cita = citas.find((c) => c.id === id)
+    if (!cita) return 'La cita no existe.'
+    if (estado !== 'Programada' && horasHasta(cita.inicio) > 0) return 'Aún no llega la hora de la cita: no se puede registrar la asistencia.'
     setCitas((cs) => cs.map((c) => (c.id === id ? { ...c, estado } : c)))
-  }, [])
+    return null
+  }, [citas])
 
   /** HU28: envío manual de recordatorio desde Recepción */
   const enviarRecordatorio = useCallback((citaId: string, canal: 'WhatsApp' | 'Correo' = 'WhatsApp') => {
@@ -260,9 +304,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAtenciones((as) => [...as, { ...a, id: nuevoId('a') }])
   }, [])
 
+  /** HU15: el paciente debe tener una atención registrada */
   const agregarTratamiento = useCallback((t: Omit<Tratamiento, 'id'>) => {
+    if (!atenciones.some((a) => a.pacienteId === t.pacienteId)) return 'El paciente necesita una atención registrada antes de indicarle un tratamiento.'
     setTratamientos((ts) => [...ts, { ...t, id: nuevoId('t') }])
-  }, [])
+    return null
+  }, [atenciones])
 
   const cambiarEstadoTratamiento = useCallback((id: string, estado: EstadoTratamiento) => {
     setTratamientos((ts) => ts.map((t) => (t.id === id ? { ...t, estado } : t)))
@@ -299,14 +346,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     usuario, login, logout, cambiarUsuario, pagina, irA, pacienteCtx,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
-    slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, recordatorios, enviarRecordatorio, guardarAtencion,
+    slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,
     agregarTratamiento, cambiarEstadoTratamiento, marcarDiente, saldoTratamiento, registrarPago,
     actualizarUsuario, guardarServicio, toasts, aviso,
   }), [
     usuario, login, logout, cambiarUsuario, pagina, irA, pacienteCtx,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
-    slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, recordatorios, enviarRecordatorio, guardarAtencion,
+    slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,
     agregarTratamiento, cambiarEstadoTratamiento, marcarDiente, saldoTratamiento, registrarPago,
     actualizarUsuario, guardarServicio, toasts, aviso,
   ])

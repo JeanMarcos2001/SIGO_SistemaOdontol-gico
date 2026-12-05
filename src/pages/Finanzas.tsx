@@ -204,17 +204,18 @@ function IngresosServicio() {
   const { pagos, tratamientos, servicios } = useStore()
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoDe('trimestre'))
 
-  const { filas, total, nPagos } = useMemo(() => {
-    const acc: Record<string, { servicio: string; atenciones: number; monto: number }> = {}
+  const { filas, total, nTrat } = useMemo(() => {
+    // Un tratamiento pagado en varias cuotas cuenta una sola vez
+    const acc: Record<string, { servicio: string; ids: Set<string>; monto: number }> = {}
     pagos.filter((p) => enPeriodo(p.fecha, periodo)).forEach((p) => {
       const t = tratamientos.find((x) => x.id === p.tratamientoId)
       const nombre = servicios.find((s) => s.id === t?.servicioId)?.nombre ?? 'Otros servicios'
-      acc[nombre] ??= { servicio: nombre, atenciones: 0, monto: 0 }
-      acc[nombre].atenciones += 1
+      acc[nombre] ??= { servicio: nombre, ids: new Set(), monto: 0 }
+      acc[nombre].ids.add(p.tratamientoId)
       acc[nombre].monto += p.monto
     })
-    const filas = Object.values(acc).sort((a, b) => b.monto - a.monto)
-    return { filas, total: filas.reduce((s, f) => s + f.monto, 0), nPagos: filas.reduce((s, f) => s + f.atenciones, 0) }
+    const filas = Object.values(acc).map((f) => ({ servicio: f.servicio, tratamientos: f.ids.size, monto: f.monto })).sort((a, b) => b.monto - a.monto)
+    return { filas, total: filas.reduce((s, f) => s + f.monto, 0), nTrat: filas.reduce((s, f) => s + f.tratamientos, 0) }
   }, [pagos, tratamientos, servicios, periodo])
 
   return (
@@ -229,7 +230,7 @@ function IngresosServicio() {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                   <XAxis dataKey="servicio" tick={{ fontSize: 11 }} interval={0} angle={-18} textAnchor="end" height={60} />
                   <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `S/${v}`} width={64} />
-                  <Tooltip formatter={(v, _n, i) => [soles(Number(v)), `${(i.payload as { atenciones: number }).atenciones} atenciones`]} />
+                  <Tooltip formatter={(v, _n, i) => [soles(Number(v)), `${(i.payload as { tratamientos: number }).tratamientos} tratamientos`]} />
                   <Bar dataKey="monto" fill="#0d9488" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -237,14 +238,14 @@ function IngresosServicio() {
           </Card>
           <Card titulo="Resumen por servicio">
             <Tabla>
-              <thead><tr><Th>Servicio</Th><Th className="text-right">Atenciones</Th><Th className="text-right">Monto total</Th><Th className="text-right">%</Th></tr></thead>
+              <thead><tr><Th>Servicio</Th><Th className="text-right">Tratamientos</Th><Th className="text-right">Monto total</Th><Th className="text-right">%</Th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {filas.map((f) => (
-                  <tr key={f.servicio}><Td className="font-medium text-slate-900">{f.servicio}</Td><Td className="text-right">{f.atenciones}</Td>
+                  <tr key={f.servicio}><Td className="font-medium text-slate-900">{f.servicio}</Td><Td className="text-right">{f.tratamientos}</Td>
                     <Td className="text-right font-semibold">{soles(f.monto)}</Td><Td className="text-right text-slate-500">{Math.round((f.monto / total) * 100)}%</Td></tr>
                 ))}
               </tbody>
-              <tfoot><tr className="bg-slate-50"><Td className="font-bold">Total</Td><Td className="text-right font-bold">{nPagos}</Td><Td className="text-right font-bold text-teal-700">{soles(total)}</Td><Td /></tr></tfoot>
+              <tfoot><tr className="bg-slate-50"><Td className="font-bold">Total</Td><Td className="text-right font-bold">{nTrat}</Td><Td className="text-right font-bold text-teal-700">{soles(total)}</Td><Td /></tr></tfoot>
             </Tabla>
           </Card>
         </div>

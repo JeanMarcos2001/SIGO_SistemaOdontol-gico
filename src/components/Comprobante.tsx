@@ -7,10 +7,14 @@ import type { Pago } from '../types'
 export const numeroComprobante = (p: Pago) => `${p.serie}-${String(p.correlativo).padStart(6, '0')}`
 
 export function ComprobanteModal({ pago, onCerrar }: { pago: Pago; onCerrar: () => void }) {
-  const { pacientes, tratamientos, saldoTratamiento } = useStore()
+  const { pacientes, tratamientos, pagos } = useStore()
   const pac = pacientes.find((p) => p.id === pago.pacienteId)
   const trat = tratamientos.find((t) => t.id === pago.tratamientoId)
-  const saldo = saldoTratamiento(pago.tratamientoId)
+  // Saldo al momento de este pago: los cobros posteriores no alteran un comprobante ya emitido
+  const pagadoHasta = pagos
+    .filter((p) => p.tratamientoId === pago.tratamientoId && p.correlativo <= pago.correlativo)
+    .reduce((s, p) => s + p.monto, 0)
+  const saldo = Math.round(((trat?.costo ?? 0) - pagadoHasta) * 100) / 100
 
   return (
     <Modal
@@ -60,7 +64,7 @@ export function ComprobanteModal({ pago, onCerrar }: { pago: Pago; onCerrar: () 
         <section className="mt-3 ml-auto w-56 space-y-1 text-xs">
           <div className="flex justify-between"><span className="text-slate-500">Op. exonerada</span><span>{soles(pago.monto)}</span></div>
           <div className="flex justify-between border-t border-slate-300 pt-1 text-base font-bold text-slate-900"><span>TOTAL</span><span>{soles(pago.monto)}</span></div>
-          <div className="flex justify-between text-slate-500"><span>Saldo pendiente del servicio</span><span>{soles(Math.max(0, saldo))}</span></div>
+          <div className="flex justify-between text-slate-500"><span>Saldo tras este pago</span><span>{soles(Math.max(0, saldo))}</span></div>
         </section>
 
         <footer className="mt-6 border-t border-dashed border-slate-300 pt-3 text-center text-[11px] text-slate-500">

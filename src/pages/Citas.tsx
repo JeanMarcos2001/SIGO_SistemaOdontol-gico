@@ -11,7 +11,7 @@ import { useStore } from '../store'
 import { Badge, Btn, Card, Modal, PageHeader, inputCls } from '../components/ui'
 import { CancelarModal, NuevaCitaModal, ReprogramarModal } from '../components/CitaModales'
 import { BotonRecordatorio } from '../components/Recordatorios'
-import { ESTADO_COLOR, addDias, aMin, deMin, fechaISO, fmtFechaHora, nombreCompleto } from '../lib/utils'
+import { ESTADO_COLOR, addDias, aMin, dateTimeISO, deMin, fechaISO, fmtFechaHora, nombreCompleto } from '../lib/utils'
 import type { Cita, Especialidad } from '../types'
 
 const ESPECIALIDADES: Especialidad[] = ['Odontología General', 'Ortodoncia', 'Endodoncia', 'Odontopediatría']
@@ -151,10 +151,11 @@ export function Citas() {
 function AsistenciaBotones({ cita }: { cita: Cita }) {
   const { registrarAsistencia, pacientes, aviso } = useStore()
   const p = pacientes.find((x) => x.id === cita.pacienteId)
-  const puede = (cita.estado === 'Programada' || cita.estado === 'Asistió' || cita.estado === 'No asistió') && cita.inicio.slice(0, 10) <= fechaISO(new Date())
+  const puede = (cita.estado === 'Programada' || cita.estado === 'Asistió' || cita.estado === 'No asistió') && cita.inicio <= dateTimeISO(new Date())
   if (!puede) return null
   const marcar = (e: 'Asistió' | 'No asistió') => {
-    registrarAsistencia(cita.id, e)
+    const r = registrarAsistencia(cita.id, e)
+    if (r) return aviso(r, 'error')
     aviso(`${nombreCompleto(p)}: ${e === 'Asistió' ? 'asistió a su cita' : 'no asistió a su cita'}.`, e === 'Asistió' ? 'ok' : 'info')
   }
   return (
@@ -221,7 +222,7 @@ function DetalleCita({ cita, onCerrar, onReprog, onCancelar, onAtencion }: {
         {programada && gestiona && <BotonRecordatorio citaId={cita.id} pequeño={false} />}
         {programada && gestiona && <Btn variante="sec" onClick={onReprog}><CalendarClock size={15} /> Reprogramar</Btn>}
         {programada && gestiona && <Btn variante="peligro" onClick={onCancelar}><XCircle size={15} /> Cancelar cita</Btn>}
-        {programada && !gestiona && clinico && <Btn variante="sec" onClick={() => { registrarAsistencia(cita.id, 'Asistió'); aviso('Cita marcada: el paciente asistió.') }}><CheckCircle2 size={15} /> Marcar asistió</Btn>}
+        {programada && !gestiona && clinico && cita.inicio <= dateTimeISO(new Date()) && <Btn variante="sec" onClick={() => { const r = registrarAsistencia(cita.id, 'Asistió'); aviso(r ?? 'Cita marcada: el paciente asistió.', r ? 'error' : 'ok') }}><CheckCircle2 size={15} /> Marcar asistió</Btn>}
         {cita.estado === 'Asistió' && clinico && <Btn onClick={onAtencion}><FileHeart size={15} /> Registrar atención clínica</Btn>}
       </>}>
       <dl className="space-y-2.5 text-sm">

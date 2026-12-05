@@ -51,11 +51,13 @@ function OdontologoForm({ o, onCerrar }: { o: Odontologo | null; onCerrar: () =>
   else if (odontologos.some((x) => x.id !== o?.id && x.cmp === f.cmp)) err.cmp = 'Este CMP ya está registrado.'
   if (!/^\+?[\d\s]{9,14}$/.test(f.telefono)) err.telefono = 'Teléfono no válido.'
   const e = (k: string) => (intento ? err[k] : undefined)
+  const [bloqueo, setBloqueo] = useState('')
 
   const guardar = () => {
     setIntento(true)
     if (Object.keys(err).length) return
-    guardarOdontologo(f, o?.id)
+    const r = guardarOdontologo(f, o?.id)
+    if (r) return setBloqueo(r)
     aviso(o ? 'Odontólogo actualizado.' : 'Odontólogo registrado.')
     onCerrar()
   }
@@ -63,6 +65,7 @@ function OdontologoForm({ o, onCerrar }: { o: Odontologo | null; onCerrar: () =>
   return (
     <Modal abierto onCerrar={onCerrar} titulo={o ? 'Editar odontólogo' : 'Registrar odontólogo'} ancho="max-w-xl"
       pie={<><Btn variante="sec" onClick={onCerrar}>Cancelar</Btn><Btn onClick={guardar}>Guardar</Btn></>}>
+      {bloqueo && <div className="mb-4"><Alerta>{bloqueo}</Alerta></div>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo label="Nombre completo *" error={e('nombre')} className="sm:col-span-2"><input className={inputCls(e('nombre'))} value={f.nombre} onChange={(x) => setF({ ...f, nombre: x.target.value })} /></Campo>
         <Campo label="CMP (Colegio Odontológico) *" error={e('cmp')}><input className={inputCls(e('cmp'))} value={f.cmp} inputMode="numeric" maxLength={6} onChange={(x) => setF({ ...f, cmp: x.target.value })} /></Campo>
@@ -120,7 +123,7 @@ function Horarios() {
                   {bl.map((h) => (
                     <div key={h.id} className="flex items-center justify-between rounded-md bg-white px-2.5 py-1.5 text-sm shadow-sm ring-1 ring-teal-200">
                       <span className="font-medium text-teal-800">{h.inicio} – {h.fin}</span>
-                      <button aria-label="Quitar turno" className="text-slate-400 hover:text-red-600" onClick={() => quitarHorario(h.id)}><Trash2 size={14} /></button>
+                      <button aria-label="Quitar turno" className="text-slate-400 hover:text-red-600" onClick={() => setError(quitarHorario(h.id) ?? '')}><Trash2 size={14} /></button>
                     </div>
                   ))}
                 </div>
