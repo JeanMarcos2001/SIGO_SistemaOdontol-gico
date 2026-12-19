@@ -1,10 +1,8 @@
 import { Download, Printer } from 'lucide-react'
-import { useStore } from '../store'
 import { Btn, Logo, Modal } from './ui'
-import { fmtFecha, nombreCompleto, soles } from '../lib/utils'
+import { fmtFecha, nombreCompleto, numeroComprobante, soles } from '../lib/utils'
 import type { Pago } from '../types'
-
-export const numeroComprobante = (p: Pago) => `${p.serie}-${String(p.correlativo).padStart(6, '0')}`
+import { useStore } from '../storeContext'
 
 export function ComprobanteModal({ pago, onCerrar }: { pago: Pago; onCerrar: () => void }) {
   const { pacientes, tratamientos, pagos } = useStore()

@@ -7,18 +7,22 @@ import esLocale from '@fullcalendar/core/locales/es'
 import type { DateClickArg } from '@fullcalendar/interaction'
 import type { EventClickArg, EventContentArg, EventInput } from '@fullcalendar/core'
 import { CalendarClock, CheckCircle2, FileHeart, Plus, RotateCcw, UserCheck, UserX, X, XCircle } from 'lucide-react'
-import { useStore } from '../store'
-import { Badge, Btn, Card, Modal, PageHeader, inputCls } from '../components/ui'
+import { Badge, Btn, Card, Modal, PageHeader } from '../components/ui'
 import { CancelarModal, NuevaCitaModal, ReprogramarModal } from '../components/CitaModales'
 import { BotonRecordatorio } from '../components/Recordatorios'
-import { ESTADO_COLOR, addDias, aMin, dateTimeISO, deMin, fechaISO, fmtFechaHora, nombreCompleto } from '../lib/utils'
+import { useAhora } from '../lib/useAhora'
+import { addDias, aMin, dateTimeISO, deMin, ESTADO_COLOR, fechaISO, fmtFechaHora, inputCls, nombreCompleto } from '../lib/utils'
 import type { Cita, Especialidad } from '../types'
+import { useStore } from '../storeContext'
+import { useIrA, usePacienteCtx } from '../lib/rutas'
 
 const ESPECIALIDADES: Especialidad[] = ['Odontología General', 'Ortodoncia', 'Endodoncia', 'Odontopediatría']
 const corto = (n: string) => n.replace(/^(Dra?\.)\s+\S+\s+(.*)$/, '$1 $2')
 
 export function Citas() {
-  const { citas, pacientes, odontologos, usuario, pacienteCtx, irA } = useStore()
+  const { citas, pacientes, odontologos, usuario } = useStore()
+  const irA = useIrA()
+  const pacienteCtx = usePacienteCtx()
   const esOdontologo = usuario?.rol === 'odontologo'
   const puedeAgendar = usuario?.rol === 'admin' || usuario?.rol === 'recepcion'
 
@@ -150,8 +154,9 @@ export function Citas() {
 /** HU27: acciones rápidas de asistencia (solo Recepción / Administración) */
 function AsistenciaBotones({ cita }: { cita: Cita }) {
   const { registrarAsistencia, pacientes, aviso } = useStore()
+  const ahoraISO = dateTimeISO(new Date(useAhora()))
   const p = pacientes.find((x) => x.id === cita.pacienteId)
-  const puede = (cita.estado === 'Programada' || cita.estado === 'Asistió' || cita.estado === 'No asistió') && cita.inicio <= dateTimeISO(new Date())
+  const puede = (cita.estado === 'Programada' || cita.estado === 'Asistió' || cita.estado === 'No asistió') && cita.inicio <= ahoraISO
   if (!puede) return null
   const marcar = (e: 'Asistió' | 'No asistió') => {
     const r = registrarAsistencia(cita.id, e)
@@ -207,6 +212,7 @@ function DetalleCita({ cita, onCerrar, onReprog, onCancelar, onAtencion }: {
   cita: Cita; onCerrar: () => void; onReprog: () => void; onCancelar: () => void; onAtencion: () => void
 }) {
   const { pacientes, odontologos, usuario, registrarAsistencia, aviso } = useStore()
+  const ahoraISO = dateTimeISO(new Date(useAhora()))
   const p = pacientes.find((x) => x.id === cita.pacienteId)
   const o = odontologos.find((x) => x.id === cita.odontologoId)
   const gestiona = usuario?.rol === 'admin' || usuario?.rol === 'recepcion'
@@ -222,7 +228,7 @@ function DetalleCita({ cita, onCerrar, onReprog, onCancelar, onAtencion }: {
         {programada && gestiona && <BotonRecordatorio citaId={cita.id} pequeño={false} />}
         {programada && gestiona && <Btn variante="sec" onClick={onReprog}><CalendarClock size={15} /> Reprogramar</Btn>}
         {programada && gestiona && <Btn variante="peligro" onClick={onCancelar}><XCircle size={15} /> Cancelar cita</Btn>}
-        {programada && !gestiona && clinico && cita.inicio <= dateTimeISO(new Date()) && <Btn variante="sec" onClick={() => { const r = registrarAsistencia(cita.id, 'Asistió'); aviso(r ?? 'Cita marcada: el paciente asistió.', r ? 'error' : 'ok') }}><CheckCircle2 size={15} /> Marcar asistió</Btn>}
+        {programada && !gestiona && clinico && cita.inicio <= ahoraISO && <Btn variante="sec" onClick={() => { const r = registrarAsistencia(cita.id, 'Asistió'); aviso(r ?? 'Cita marcada: el paciente asistió.', r ? 'error' : 'ok') }}><CheckCircle2 size={15} /> Marcar asistió</Btn>}
         {cita.estado === 'Asistió' && clinico && <Btn onClick={onAtencion}><FileHeart size={15} /> Registrar atención clínica</Btn>}
       </>}>
       <dl className="space-y-2.5 text-sm">

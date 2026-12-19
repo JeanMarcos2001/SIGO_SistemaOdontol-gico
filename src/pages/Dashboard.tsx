@@ -1,10 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Activity, CalendarCheck, FileDown, HeartPulse, Printer, Stethoscope, Users, Wallet } from 'lucide-react'
-import { useStore } from '../store'
 import { Btn, Card, Logo, Modal, PageHeader, Tabla, Td, Th, Vacio } from '../components/ui'
-import { FiltroPeriodo, cubetas, enPeriodo, etiquetaPeriodo, periodoDe, type Periodo } from '../components/Periodo'
+import { FiltroPeriodo } from '../components/Periodo'
 import { fechaISO, fmtFecha, soles } from '../lib/utils'
+import { useStore } from '../storeContext'
+import { useAhora } from '../lib/useAhora'
+import { cubetas, enPeriodo, etiquetaPeriodo, periodoDe, type Periodo } from '../lib/periodo'
 
 function Kpi({ titulo, valor, icono, color, sub }: { titulo: string; valor: string; icono: ReactNode; color: string; sub?: ReactNode }) {
   return (
@@ -21,7 +23,7 @@ function Kpi({ titulo, valor, icono, color, sub }: { titulo: string; valor: stri
 
 export function Dashboard() {
   const { pacientes, citas, tratamientos, pagos, servicios } = useStore()
-  const hoy = new Date()
+  const hoy = new Date(useAhora())
   const hoyISO = fechaISO(hoy)
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoDe('mes'))
   const [reporte, setReporte] = useState(false)

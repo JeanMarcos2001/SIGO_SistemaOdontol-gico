@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Clock, Info, Lock, TriangleAlert } from 'lucide-react'
-import { useStore, type SlotAgenda } from '../store'
-import { Alerta, Btn, Campo, Modal, PacienteSelect, inputCls } from './ui'
-import { HORAS_ANTICIPACION, fechaISO, fmtFecha, fmtFechaHora, nombreCompleto } from '../lib/utils'
+import { Alerta, Btn, Campo, Modal, PacienteSelect } from './ui'
+import { HORAS_ANTICIPACION, fmtFecha, fmtFechaHora, inputCls, nombreCompleto } from '../lib/utils'
+import { useAhora, useHoyISO } from '../lib/useAhora'
 import type { Cita, Especialidad } from '../types'
+import { useStore, type SlotAgenda } from '../storeContext'
 
 const ESPECIALIDADES: Especialidad[] = ['Odontología General', 'Ortodoncia', 'Endodoncia', 'Odontopediatría']
 
@@ -73,11 +74,12 @@ export function NuevaCitaModal({ onCerrar, pacienteFijo, fecha, hora: horaInicia
   onCerrar: () => void; pacienteFijo?: string; fecha?: string; hora?: string; odontologoId?: string; especialidad?: Especialidad
 }) {
   const { odontologos, agendaDia, conflictoCita, conflictoPaciente, crearCita, usuario, aviso } = useStore()
+  const hoyISO = useHoyISO()
   const [pacienteId, setPacienteId] = useState(pacienteFijo ?? '')
   const inicialOd = odontologos.find((o) => o.id === odontologoId)
   const [esp, setEsp] = useState<Especialidad | ''>(especialidad ?? inicialOd?.especialidad ?? '')
   const [odId, setOdId] = useState(odontologoId ?? '')
-  const [dia, setDia] = useState(fecha && fecha >= fechaISO(new Date()) ? fecha : fechaISO(new Date()))
+  const [dia, setDia] = useState(fecha && fecha >= hoyISO ? fecha : hoyISO)
   const [hora, setHora] = useState(horaInicial && horaInicial !== '00:00' ? horaInicial : '')
   const [motivo, setMotivo] = useState('')
   const [intento, setIntento] = useState(false)
@@ -123,7 +125,7 @@ export function NuevaCitaModal({ onCerrar, pacienteFijo, fecha, hora: horaInicia
           </Campo>
         </div>
         <Campo label="Fecha *">
-          <input type="date" className={inputCls()} min={fechaISO(new Date())} value={dia} onChange={(e) => { setDia(e.target.value); setHora('') }} />
+          <input type="date" className={inputCls()} min={hoyISO} value={dia} onChange={(e) => { setDia(e.target.value); setHora('') }} />
         </Campo>
         <div>
           <div className="mb-1 flex items-center gap-1.5 text-sm font-medium text-slate-700"><Clock size={14} /> Bloque horario *</div>
@@ -145,8 +147,9 @@ export function NuevaCitaModal({ onCerrar, pacienteFijo, fecha, hora: horaInicia
 
 export function ReprogramarModal({ cita, onCerrar }: { cita: Cita; onCerrar: () => void }) {
   const { odontologos, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, reprogramarCita, usuario, aviso } = useStore()
+  const hoyISO = useHoyISO()
   const od = odontologos.find((o) => o.id === cita.odontologoId)!
-  const [dia, setDia] = useState(cita.inicio.slice(0, 10) >= fechaISO(new Date()) ? cita.inicio.slice(0, 10) : fechaISO(new Date()))
+  const [dia, setDia] = useState(cita.inicio.slice(0, 10) >= hoyISO ? cita.inicio.slice(0, 10) : hoyISO)
   const [hora, setHora] = useState('')
   const [error, setError] = useState('')
   const agenda = agendaDia(od.id, dia, cita.id)
@@ -170,7 +173,7 @@ export function ReprogramarModal({ cita, onCerrar }: { cita: Cita; onCerrar: () 
         <Alerta tipo="info">Cita actual: <b>{fmtFechaHora(cita.inicio)}</b> con {od.nombre}</Alerta>
         {(bloqueo || error) && <Alerta>{bloqueo ?? error}</Alerta>}
         <Campo label="Nueva fecha">
-          <input type="date" className={inputCls()} min={fechaISO(new Date())} value={dia} onChange={(e) => { setDia(e.target.value); setHora(''); setError('') }} />
+          <input type="date" className={inputCls()} min={hoyISO} value={dia} onChange={(e) => { setDia(e.target.value); setHora(''); setError('') }} />
         </Campo>
         <div>
           <div className="mb-1 text-sm font-medium text-slate-700">Agenda de {od.nombre}</div>
@@ -185,7 +188,8 @@ export function ReprogramarModal({ cita, onCerrar }: { cita: Cita; onCerrar: () 
 
 export function CancelarModal({ cita, onCerrar }: { cita: Cita; onCerrar: () => void }) {
   const { cancelarCita, aviso } = useStore()
-  const horas = (new Date(cita.inicio).getTime() - Date.now()) / 36e5
+  const ahoraMs = useAhora()
+  const horas = (new Date(cita.inicio).getTime() - ahoraMs) / 36e5
   const aTiempo = horas >= HORAS_ANTICIPACION
 
   const confirmar = () => {

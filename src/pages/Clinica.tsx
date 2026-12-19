@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { Pencil, Pill, Plus, Stethoscope } from 'lucide-react'
-import { useStore } from '../store'
-import { Alerta, Badge, Btn, Campo, Card, Modal, PacienteSelect, PageHeader, Tabla, Tabs, Td, Th, Vacio, inputCls } from '../components/ui'
+import { Alerta, Badge, Btn, Campo, Card, Modal, PacienteSelect, PageHeader, Tabla, Tabs, Td, Th, Vacio } from '../components/ui'
 import { OdontogramaView } from '../components/Odontograma'
 import { CIE10 } from '../data/mock'
-import { edad, fechaISO, fmtFecha, fmtFechaHora, nombreCompleto, soles } from '../lib/utils'
+import { edad, fechaISO, fmtFecha, fmtFechaHora, inputCls, nombreCompleto, soles } from '../lib/utils'
 import type { Antecedentes, EstadoTratamiento } from '../types'
+import { useStore } from '../storeContext'
+import { usePacienteCtx } from '../lib/rutas'
 
 type Tab = 'historial' | 'atencion' | 'odontograma' | 'tratamientos'
 
 export function Clinica() {
-  const { pacientes, pacienteCtx } = useStore()
+  const { pacientes } = useStore()
+  const pacienteCtx = usePacienteCtx()
   const [pacienteId, setPacienteId] = useState(pacienteCtx ?? pacientes[0]?.id ?? '')
   const [tab, setTab] = useState<Tab>('historial')
   const p = pacientes.find((x) => x.id === pacienteId)

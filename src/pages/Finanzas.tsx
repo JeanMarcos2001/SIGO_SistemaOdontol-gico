@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Banknote, FileText, Receipt, Wallet } from 'lucide-react'
-import { useStore } from '../store'
-import { Alerta, Badge, Btn, Campo, Card, PacienteSelect, PageHeader, Tabla, Tabs, Td, Th, Vacio, inputCls } from '../components/ui'
-import { ComprobanteModal, numeroComprobante } from '../components/Comprobante'
-import { FiltroPeriodo, enPeriodo, etiquetaPeriodo, periodoDe, type Periodo } from '../components/Periodo'
-import { fechaISO, fmtFecha, nombreCompleto, soles } from '../lib/utils'
+import { Alerta, Badge, Btn, Campo, Card, PacienteSelect, PageHeader, Tabla, Tabs, Td, Th, Vacio } from '../components/ui'
+import { ComprobanteModal } from '../components/Comprobante'
+import { FiltroPeriodo } from '../components/Periodo'
+import { fechaISO, fmtFecha, inputCls, nombreCompleto, numeroComprobante, soles } from '../lib/utils'
 import type { MetodoPago, Pago } from '../types'
+import { useStore } from '../storeContext'
+import { usePacienteCtx } from '../lib/rutas'
+import { enPeriodo, etiquetaPeriodo, periodoDe, type Periodo } from '../lib/periodo'
 
 const METODOS: MetodoPago[] = ['Efectivo', 'Tarjeta', 'Transferencia']
 
@@ -42,7 +44,8 @@ export function Finanzas() {
 }
 
 function RegistrarPago({ inicial, onVer }: { inicial: Precarga | null; onVer: (p: Pago) => void }) {
-  const { pacientes, tratamientos, pagos, pacienteCtx, saldoTratamiento, registrarPago, aviso } = useStore()
+  const { pacientes, tratamientos, pagos, saldoTratamiento, registrarPago, aviso } = useStore()
+  const pacienteCtx = usePacienteCtx()
   const [pacienteId, setPacienteId] = useState(inicial?.pacienteId ?? pacienteCtx ?? '')
   const [tratId, setTratId] = useState(inicial?.tratId ?? '')
   const [monto, setMonto] = useState(() => (inicial ? String(saldoTratamiento(inicial.tratId)) : ''))

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useStore } from '../store'
-import { Alerta, Badge, Btn, Campo, Card, Modal, PageHeader, Tabla, Tabs, Td, Th, inputCls } from '../components/ui'
-import { DIAS, aMin } from '../lib/utils'
+import { Alerta, Badge, Btn, Campo, Card, Modal, PageHeader, Tabla, Tabs, Td, Th } from '../components/ui'
+import { aMin, DIAS, inputCls } from '../lib/utils'
 import type { Especialidad, Odontologo } from '../types'
+import { useStore } from '../storeContext'
 
-export const ESPECIALIDADES: Especialidad[] = ['Odontología General', 'Ortodoncia', 'Endodoncia', 'Odontopediatría']
+const ESPECIALIDADES: Especialidad[] = ['Odontología General', 'Ortodoncia', 'Endodoncia', 'Odontopediatría']
 
 export function Personal() {
   const [tab, setTab] = useState<'dir' | 'hor'>('dir')

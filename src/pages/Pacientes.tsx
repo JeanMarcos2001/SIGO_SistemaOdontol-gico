@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, CreditCard, FileHeart, Pencil, Plus, Search, TriangleAlert } from 'lucide-react'
-import { PERMISOS, useStore, type NuevoPaciente } from '../store'
-import { Alerta, Badge, Btn, Campo, Card, Modal, PageHeader, Tabla, Td, Th, Vacio, inputCls } from '../components/ui'
-import { ESTADO_COLOR, edad, fmtFechaHora, fechaISO, nombreCompleto, soles } from '../lib/utils'
+import { useIrA } from '../lib/rutas'
+import { useHoyISO } from '../lib/useAhora'
+import { Alerta, Badge, Btn, Campo, Card, Modal, PageHeader, Tabla, Td, Th, Vacio } from '../components/ui'
+import { edad, ESTADO_COLOR, fmtFechaHora, inputCls, nombreCompleto, soles } from '../lib/utils'
 import type { Paciente, TipoDoc } from '../types'
+import { PERMISOS, useStore, type NuevoPaciente } from '../storeContext'
 
 const vacio: NuevoPaciente = {
   tipoDoc: 'DNI', doc: '', nombres: '', apellidos: '', nacimiento: '', telefono: '', email: '', direccion: '',
@@ -68,6 +70,7 @@ export function Pacientes() {
 
 function PacienteForm({ paciente, onCerrar }: { paciente: Paciente | null; onCerrar: () => void }) {
   const { docExiste, guardarPaciente, aviso } = useStore()
+  const hoyISO = useHoyISO()
   const [f, setF] = useState<NuevoPaciente>(paciente ? { ...paciente } : vacio)
   const [intento, setIntento] = useState(false)
   const set = <K extends keyof NuevoPaciente>(k: K, v: NuevoPaciente[K]) => setF((x) => ({ ...x, [k]: v }))
@@ -81,7 +84,7 @@ function PacienteForm({ paciente, onCerrar }: { paciente: Paciente | null; onCer
   if (!f.nombres.trim()) errores.nombres = 'Obligatorio.'
   if (!f.apellidos.trim()) errores.apellidos = 'Obligatorio.'
   if (!f.nacimiento) errores.nacimiento = 'Obligatorio.'
-  else if (f.nacimiento > fechaISO(new Date())) errores.nacimiento = 'La fecha no puede ser futura.'
+  else if (f.nacimiento > hoyISO) errores.nacimiento = 'La fecha no puede ser futura.'
   if (!/^\+?\d{9,12}$/.test(f.telefono.replace(/\s/g, ''))) errores.telefono = 'Teléfono/WhatsApp de 9 dígitos.'
   if (!/^\S+@\S+\.\S+$/.test(f.email)) errores.email = 'Correo electrónico no válido.'
   if (!f.direccion.trim()) errores.direccion = 'Obligatorio.'
@@ -119,7 +122,7 @@ function PacienteForm({ paciente, onCerrar }: { paciente: Paciente | null; onCer
         </Campo>
         <Campo label="Nombres *" error={e('nombres')}><input className={inputCls(e('nombres'))} value={f.nombres} onChange={(x) => set('nombres', x.target.value)} /></Campo>
         <Campo label="Apellidos *" error={e('apellidos')}><input className={inputCls(e('apellidos'))} value={f.apellidos} onChange={(x) => set('apellidos', x.target.value)} /></Campo>
-        <Campo label="Fecha de nacimiento *" error={e('nacimiento')}><input type="date" className={inputCls(e('nacimiento'))} value={f.nacimiento} max={fechaISO(new Date())} onChange={(x) => set('nacimiento', x.target.value)} /></Campo>
+        <Campo label="Fecha de nacimiento *" error={e('nacimiento')}><input type="date" className={inputCls(e('nacimiento'))} value={f.nacimiento} max={hoyISO} onChange={(x) => set('nacimiento', x.target.value)} /></Campo>
         <Campo label="Teléfono / WhatsApp *" error={e('telefono')}><input className={inputCls(e('telefono'))} value={f.telefono} inputMode="tel" onChange={(x) => set('telefono', x.target.value)} placeholder="987654321" /></Campo>
         <Campo label="Correo electrónico *" error={e('email')} className="sm:col-span-2"><input type="email" className={inputCls(e('email'))} value={f.email} onChange={(x) => set('email', x.target.value)} /></Campo>
         <Campo label="Dirección *" error={e('direccion')} className="sm:col-span-3"><input className={inputCls(e('direccion'))} value={f.direccion} onChange={(x) => set('direccion', x.target.value)} /></Campo>
@@ -131,7 +134,8 @@ function PacienteForm({ paciente, onCerrar }: { paciente: Paciente | null; onCer
 }
 
 function FichaPaciente({ paciente: p, onCerrar }: { paciente: Paciente; onCerrar: () => void }) {
-  const { citas, tratamientos, pagos, odontologos, saldoTratamiento, irA, usuario } = useStore()
+  const { citas, tratamientos, pagos, odontologos, saldoTratamiento, usuario } = useStore()
+  const irA = useIrA()
   const permisos = usuario ? PERMISOS[usuario.rol] : []
   const misCitas = citas.filter((c) => c.pacienteId === p.id).sort((a, b) => b.inicio.localeCompare(a.inicio))
   const misTrat = tratamientos.filter((t) => t.pacienteId === p.id)

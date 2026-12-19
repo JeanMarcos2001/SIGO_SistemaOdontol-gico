@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { CalendarClock, CalendarPlus, FileText, XCircle } from 'lucide-react'
-import { useStore } from '../store'
 import { Alerta, Badge, Btn, Card, PageHeader, Tabla, Td, Th, Vacio } from '../components/ui'
 import { CancelarModal, NuevaCitaModal, ReprogramarModal } from '../components/CitaModales'
-import { ComprobanteModal, numeroComprobante } from '../components/Comprobante'
-import { ItemRecordatorioView, useRecordatorios } from '../components/Recordatorios'
-import { ESTADO_COLOR, fmtFecha, fmtFechaHora, soles } from '../lib/utils'
+import { ComprobanteModal } from '../components/Comprobante'
+import { ItemRecordatorioView } from '../components/Recordatorios'
+import { ESTADO_COLOR, fmtFecha, fmtFechaHora, numeroComprobante, soles } from '../lib/utils'
 import type { Cita, Pago } from '../types'
+import { useStore } from '../storeContext'
+import { useRecordatorios } from '../lib/useRecordatorios'
 
 export function Portal() {
   const { usuario, pacientes, citas, odontologos, tratamientos, pagos, saldoTratamiento } = useStore()

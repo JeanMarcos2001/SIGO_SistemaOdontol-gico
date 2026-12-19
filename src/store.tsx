@@ -1,104 +1,22 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type {
-  Antecedentes, Atencion, Cita, EstadoDiente, EstadoTratamiento, Horario, Odontograma, Odontologo, Pagina,
-  Pago, Paciente, RecordatorioEnviado, Rol, Servicio, Tratamiento, Usuario,
+  Antecedentes, Atencion, Cita, EstadoDiente, EstadoTratamiento, Horario, Odontologo,
+  Pago, RecordatorioEnviado, Servicio, Tratamiento, Usuario,
 } from './types'
 import {
   ATENCIONES, HORARIOS, ODONTOGRAMAS, ODONTOLOGOS, PACIENTES, PAGOS, SERVICIOS, TRATAMIENTOS, USUARIOS, crearCitas,
 } from './data/mock'
+import { Ctx, type NuevoPaciente, type Store, type SlotAgenda, type Toast } from './storeContext'
+import { sesion } from './lib/sesion'
 import { DIAS, HORAS_ANTICIPACION, aMin, dateTimeISO, deMin, horasHasta, ocupaHorario, parseFecha, seSolapan } from './lib/utils'
 
-export const PERMISOS: Record<Rol, Pagina[]> = {
-  admin: ['dashboard', 'pacientes', 'personal', 'citas', 'clinica', 'finanzas', 'admin'],
-  recepcion: ['pacientes', 'personal', 'citas'],
-  odontologo: ['citas', 'clinica'],
-  finanzas: ['finanzas'],
-  paciente: ['portal'],
-}
-
-export const ROL_LABEL: Record<Rol, string> = {
-  admin: 'Administrador',
-  recepcion: 'Recepcionista',
-  odontologo: 'Odontólogo',
-  finanzas: 'Finanzas / Caja',
-  paciente: 'Paciente',
-}
-
-export interface SlotAgenda { hora: string; estado: 'libre' | 'ocupado' | 'pasado'; cita?: Cita }
-
-interface Toast { id: number; msg: string; tipo: 'ok' | 'error' | 'info' }
-
-export type NuevoPaciente = Omit<Paciente, 'id'>
-
-interface Store {
-  // sesión y navegación
-  usuario: Usuario | null
-  login: (u: Usuario) => void
-  logout: () => void
-  cambiarUsuario: (id: string) => void
-  pagina: Pagina
-  irA: (p: Pagina, pacienteId?: string | null) => void
-  pacienteCtx: string | null
-  // datos
-  usuarios: Usuario[]
-  pacientes: Paciente[]
-  odontologos: Odontologo[]
-  horarios: Horario[]
-  citas: Cita[]
-  atenciones: Atencion[]
-  tratamientos: Tratamiento[]
-  pagos: Pago[]
-  servicios: Servicio[]
-  odontogramas: Record<string, Odontograma>
-  // acciones
-  docExiste: (tipo: string, doc: string, ignorarId?: string) => boolean
-  guardarPaciente: (p: NuevoPaciente, id?: string) => Paciente
-  guardarAntecedentes: (pacienteId: string, a: Antecedentes) => void
-  guardarOdontologo: (o: Omit<Odontologo, 'id'>, id?: string) => string | null
-  agregarHorario: (h: Omit<Horario, 'id'>) => string | null
-  quitarHorario: (id: string) => string | null
-  slotsDisponibles: (odontologoId: string, fecha: string, ignorarCitaId?: string) => string[]
-  crearCita: (c: Omit<Cita, 'id' | 'estado' | 'duracion'>) => string | null
-  reprogramarCita: (id: string, odontologoId: string, fecha: string, hora: string) => string | null
-  cancelarCita: (id: string) => 'Cancelada' | 'Perdida'
-  registrarAsistencia: (id: string, estado: 'Asistió' | 'No asistió' | 'Programada') => string | null
-  agendaDia: (odontologoId: string, fecha: string, ignorarCitaId?: string) => SlotAgenda[]
-  conflictoCita: (odontologoId: string, fecha: string, hora: string, ignorarCitaId?: string) => Cita | undefined
-  conflictoPaciente: (pacienteId: string, fecha: string, hora: string, ignorarCitaId?: string) => Cita | undefined
-  bloqueoReprogramacion: (cita: Cita) => string | null
-  recordatorios: RecordatorioEnviado[]
-  enviarRecordatorio: (citaId: string, canal?: 'WhatsApp' | 'Correo') => void
-  guardarAtencion: (a: Omit<Atencion, 'id'>) => void
-  agregarTratamiento: (t: Omit<Tratamiento, 'id'>) => string | null
-  cambiarEstadoTratamiento: (id: string, e: EstadoTratamiento) => void
-  marcarDiente: (pacienteId: string, pieza: string, estado: EstadoDiente) => void
-  saldoTratamiento: (id: string) => number
-  registrarPago: (p: Omit<Pago, 'id' | 'serie' | 'correlativo'>) => Pago
-  actualizarUsuario: (id: string, cambios: Partial<Usuario>) => void
-  guardarServicio: (s: Omit<Servicio, 'id'>, id?: string) => void
-  // avisos
-  toasts: Toast[]
-  aviso: (msg: string, tipo?: Toast['tipo']) => void
-}
-
-const Ctx = createContext<Store | null>(null)
-
-export const useStore = () => {
-  const s = useContext(Ctx)
-  if (!s) throw new Error('useStore fuera de StoreProvider')
-  return s
-}
 
 let seq = 1000
 const nuevoId = (p: string) => `${p}${++seq}`
 
-export const paginaInicial = (rol: Rol): Pagina => PERMISOS[rol][0]
-
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [usuario, setUsuario] = useState<Usuario | null>(null)
-  const [pagina, setPagina] = useState<Pagina>('dashboard')
-  const [pacienteCtx, setPacienteCtx] = useState<string | null>(null)
   const [usuarios, setUsuarios] = useState(USUARIOS)
+  const [usuario, setUsuario] = useState<Usuario | null>(() => usuarios.find((u) => u.id === sesion.leer() && u.activo) ?? null)
   const [pacientes, setPacientes] = useState(PACIENTES)
   const [odontologos, setOdontologos] = useState(ODONTOLOGOS)
   const [horarios, setHorarios] = useState(HORARIOS)
@@ -118,22 +36,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback((u: Usuario) => {
+    sesion.guardar(u.id)
     setUsuario(u)
-    setPagina(paginaInicial(u.rol))
-    setPacienteCtx(null)
   }, [])
 
-  const logout = useCallback(() => setUsuario(null), [])
+  const logout = useCallback(() => {
+    sesion.borrar()
+    setUsuario(null)
+  }, [])
 
   const cambiarUsuario = useCallback((id: string) => {
     const u = usuarios.find((x) => x.id === id)
     if (u) login(u)
+    return u
   }, [usuarios, login])
-
-  const irA = useCallback((p: Pagina, pacienteId: string | null = null) => {
-    setPagina(p)
-    setPacienteCtx(pacienteId)
-  }, [])
 
   const docExiste = useCallback(
     (tipo: string, doc: string, ignorarId?: string) =>
@@ -343,14 +259,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value: Store = useMemo(() => ({
-    usuario, login, logout, cambiarUsuario, pagina, irA, pacienteCtx,
+    usuario, login, logout, cambiarUsuario,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
     slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,
     agregarTratamiento, cambiarEstadoTratamiento, marcarDiente, saldoTratamiento, registrarPago,
     actualizarUsuario, guardarServicio, toasts, aviso,
   }), [
-    usuario, login, logout, cambiarUsuario, pagina, irA, pacienteCtx,
+    usuario, login, logout, cambiarUsuario,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
     slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,

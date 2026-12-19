@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router'
 import {
   CalendarDays, ChevronsLeft, ChevronsRight, CreditCard, LayoutDashboard, LogOut, Menu, Settings2,
   Stethoscope, UserCog, Users, UserRound,
 } from 'lucide-react'
-import { PERMISOS, ROL_LABEL, useStore } from '../store'
 import type { Pagina } from '../types'
 import { Logo } from './ui'
 import { Campana } from './Recordatorios'
+import { PERMISOS, ROL_LABEL, paginaInicial, useStore } from '../storeContext'
+import { paginaDeRuta, rutaDe } from '../lib/rutas'
 
 const NAV: Record<Pagina, { label: string; icon: typeof Users }> = {
   dashboard: { label: 'Dashboard', icon: LayoutDashboard },
@@ -20,7 +22,9 @@ const NAV: Record<Pagina, { label: string; icon: typeof Users }> = {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { usuario, usuarios, pagina, irA, cambiarUsuario, logout } = useStore()
+  const { usuario, usuarios, cambiarUsuario, logout } = useStore()
+  const navigate = useNavigate()
+  const pagina = paginaDeRuta(useLocation().pathname)
   const [colapsado, setColapsado] = useState(false)
   const [movil, setMovil] = useState(false)
   if (!usuario) return null
@@ -30,20 +34,19 @@ export function Layout({ children }: { children: ReactNode }) {
     <nav className="flex flex-1 flex-col gap-1 px-3 py-4" aria-label="Navegación principal">
       {items.map((p) => {
         const { label, icon: Icon } = NAV[p]
-        const activo = pagina === p
         return (
-          <button
+          <NavLink
             key={p}
-            onClick={() => { irA(p); setMovil(false) }}
+            to={rutaDe(p)}
+            onClick={() => setMovil(false)}
             title={label}
-            aria-current={activo ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-              activo ? 'bg-white text-teal-800 shadow-sm' : 'text-teal-50 hover:bg-white/10'
+            className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+              isActive ? 'bg-white text-teal-800 shadow-sm' : 'text-teal-50 hover:bg-white/10'
             } ${colapsado ? 'md:justify-center md:px-0' : ''}`}
           >
             <Icon size={18} className="shrink-0" />
             <span className={colapsado ? 'md:hidden' : ''}>{label}</span>
-          </button>
+          </NavLink>
         )
       })}
     </nav>
@@ -76,14 +79,17 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur">
           <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setMovil(true)} aria-label="Abrir menú"><Menu size={20} /></button>
-          <div className="hidden text-sm text-slate-500 sm:block">{NAV[pagina].label}</div>
+          <div className="hidden text-sm text-slate-500 sm:block">{NAV[pagina]?.label}</div>
           <div className="ml-auto flex items-center gap-3">
             <Campana />
             <label className="flex items-center gap-2 text-xs text-slate-500">
               <span className="hidden sm:inline">Rol (demo):</span>
               <select
                 value={usuario.id}
-                onChange={(e) => cambiarUsuario(e.target.value)}
+                onChange={(e) => {
+                  const u = cambiarUsuario(e.target.value)
+                  if (u) navigate(rutaDe(paginaInicial(u.rol)))
+                }}
                 className="max-w-[190px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100"
                 aria-label="Cambiar rol de demostración"
               >

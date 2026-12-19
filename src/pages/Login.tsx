@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarCheck, ShieldCheck } from 'lucide-react'
-import { ROL_LABEL, useStore } from '../store'
-import { Alerta, Btn, Campo, Logo, inputCls } from '../components/ui'
+import { Alerta, Btn, Campo, Logo } from '../components/ui'
 import type { Rol } from '../types'
+import { ROL_LABEL, useStore } from '../storeContext'
+import { inputCls } from '../lib/utils'
 
 const ACCESOS: { rol: Rol; id: string; desc: string }[] = [
   { rol: 'admin', id: 'u1', desc: 'Dashboard, usuarios, tarifas y reportes' },

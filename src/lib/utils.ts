@@ -1,4 +1,4 @@
-import type { Cita, Paciente } from '../types'
+import type { Cita, EstadoDiente, Paciente, Pago } from '../types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -79,3 +79,12 @@ export const fmtDiaCorto = (s: string) =>
 
 export const mensajeRecordatorio = (nombre: string, c: Cita, odontologo: string, especialidad: string) =>
   `Hola ${nombre}, te recordamos tu cita el ${fmtDiaCorto(c.inicio)} a las ${c.inicio.slice(11, 16)} con ${odontologo} (${especialidad}). Salud Bucal.`
+
+export const numeroComprobante = (p: Pago) => `${p.serie}-${String(p.correlativo).padStart(6, '0')}`
+
+export const ESTADOS: EstadoDiente[] = ['Sano', 'Caries', 'Restauración', 'Endodoncia', 'Corona', 'Extracción']
+
+export const inputCls = (error?: string) =>
+  `w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+    error ? 'border-red-400 focus:ring-red-200' : 'border-slate-300 focus:border-teal-500 focus:ring-teal-100'
+  }`

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ROL_LABEL, useStore } from '../store'
-import { Alerta, Badge, Btn, Campo, Card, PageHeader, Tabla, Tabs, Td, Th, inputCls } from '../components/ui'
-import { soles } from '../lib/utils'
+import { Alerta, Badge, Btn, Campo, Card, PageHeader, Tabla, Tabs, Td, Th } from '../components/ui'
+import { inputCls, soles } from '../lib/utils'
 import type { Rol } from '../types'
+import { ROL_LABEL, useStore } from '../storeContext'
 
 export function Admin() {
   const [tab, setTab] = useState<'usuarios' | 'tarifas'>('usuarios')

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
-import { useStore } from '../store'
-import { nombreCompleto } from '../lib/utils'
+import { inputCls, nombreCompleto } from '../lib/utils'
+import { useStore } from '../storeContext'
 
 export function Logo({ size = 36, claro = false }: { size?: number; claro?: boolean }) {
   return (
@@ -109,11 +109,6 @@ export function Campo({ label, error, children, ayuda, className = '' }: { label
     </label>
   )
 }
-
-export const inputCls = (error?: string) =>
-  `w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
-    error ? 'border-red-400 focus:ring-red-200' : 'border-slate-300 focus:border-teal-500 focus:ring-teal-100'
-  }`
 
 export function Tabs<T extends string>({ valor, onCambio, opciones }: { valor: T; onCambio: (v: T) => void; opciones: { id: T; label: string }[] }) {
   return (

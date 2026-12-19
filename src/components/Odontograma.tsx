@@ -1,7 +1,6 @@
 import { useState } from 'react'
+import { ESTADOS } from '../lib/utils'
 import type { EstadoDiente, Odontograma as OdontogramaT } from '../types'
-
-export const ESTADOS: EstadoDiente[] = ['Sano', 'Caries', 'Restauración', 'Endodoncia', 'Corona', 'Extracción']
 
 const COLOR: Record<EstadoDiente, { fill: string; stroke: string; chip: string }> = {
   Sano: { fill: '#ffffff', stroke: '#94a3b8', chip: 'bg-white border-slate-300 text-slate-700' },
