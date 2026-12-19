@@ -29,9 +29,9 @@ export type NuevoPaciente = Omit<Paciente, 'id'>
 export interface Store {
   // sesión y navegación
   usuario: Usuario | null
-  login: (u: Usuario) => void
+  cargando: boolean
+  entrar: (email: string, clave: string) => Promise<string | null>
   logout: () => void
-  cambiarUsuario: (id: string) => Usuario | undefined
   // datos
   usuarios: Usuario[]
   pacientes: Paciente[]

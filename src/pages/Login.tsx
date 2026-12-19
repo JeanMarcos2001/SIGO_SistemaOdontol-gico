@@ -3,28 +3,33 @@ import { ArrowRight, CalendarCheck, ShieldCheck } from 'lucide-react'
 import { Alerta, Btn, Campo, Logo } from '../components/ui'
 import type { Rol } from '../types'
 import { ROL_LABEL, useStore } from '../storeContext'
+import { CLAVE_DEMO } from '../data/demo'
 import { inputCls } from '../lib/utils'
 
-const ACCESOS: { rol: Rol; id: string; desc: string }[] = [
-  { rol: 'admin', id: 'u1', desc: 'Dashboard, usuarios, tarifas y reportes' },
-  { rol: 'recepcion', id: 'u2', desc: 'Pacientes, agenda y horarios' },
-  { rol: 'odontologo', id: 'u3', desc: 'Agenda, historial y odontograma' },
-  { rol: 'finanzas', id: 'u5', desc: 'Pagos y comprobantes PDF' },
-  { rol: 'paciente', id: 'u6', desc: 'Reservar y consultar mis citas' },
+const ACCESOS: { rol: Rol; email: string; desc: string }[] = [
+  { rol: 'admin', email: 'admin@saludbucal.pe', desc: 'Dashboard, usuarios, tarifas y reportes' },
+  { rol: 'recepcion', email: 'recepcion@saludbucal.pe', desc: 'Pacientes, agenda y horarios' },
+  { rol: 'odontologo', email: 'cmendoza@saludbucal.pe', desc: 'Agenda, historial y odontograma' },
+  { rol: 'finanzas', email: 'caja@saludbucal.pe', desc: 'Pagos y comprobantes PDF' },
+  { rol: 'paciente', email: 'rquispe@correo.pe', desc: 'Reservar y consultar mis citas' },
 ]
 
 export function Login() {
-  const { usuarios, login } = useStore()
+  const { entrar } = useStore()
   const [email, setEmail] = useState('admin@saludbucal.pe')
-  const [pass, setPass] = useState('demo123')
+  const [pass, setPass] = useState(CLAVE_DEMO)
   const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  const ingresar = async (correo: string, clave: string) => {
+    setEnviando(true)
+    const falla = await entrar(correo, clave)
+    if (falla) { setError(falla); setEnviando(false) }
+  }
 
   const enviar = (e: FormEvent) => {
     e.preventDefault()
-    const u = usuarios.find((x) => x.email.toLowerCase() === email.trim().toLowerCase())
-    if (!u || pass !== 'demo123') return setError('Correo o contraseña incorrectos.')
-    if (!u.activo) return setError('Tu usuario está inactivo. Contacta al administrador.')
-    login(u)
+    void ingresar(email, pass)
   }
 
   return (
@@ -56,7 +61,7 @@ export function Login() {
             <Campo label="Contraseña">
               <input className={inputCls()} type="password" value={pass} onChange={(e) => { setPass(e.target.value); setError('') }} autoComplete="current-password" />
             </Campo>
-            <Btn type="submit" className="w-full">Ingresar</Btn>
+            <Btn type="submit" className="w-full" disabled={enviando}>{enviando ? 'Ingresando…' : 'Ingresar'}</Btn>
           </form>
 
           <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
@@ -65,8 +70,9 @@ export function Login() {
           <div className="grid gap-2">
             {ACCESOS.map((a) => (
               <button
-                key={a.id}
-                onClick={() => login(usuarios.find((u) => u.id === a.id)!)}
+                key={a.email}
+                disabled={enviando}
+                onClick={() => { setError(''); void ingresar(a.email, CLAVE_DEMO) }}
                 className="group flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-left transition hover:border-teal-400 hover:bg-teal-50"
               >
                 <span>

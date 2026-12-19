@@ -204,3 +204,7 @@ export function Td({ children, className = '' }: { children?: ReactNode; classNa
 export const Tabla = ({ children }: { children: ReactNode }) => (
   <div className="overflow-x-auto"><table className="w-full divide-y divide-slate-100">{children}</table></div>
 )
+
+export function Cargando() {
+  return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500" role="status">Cargando…</div>
+}

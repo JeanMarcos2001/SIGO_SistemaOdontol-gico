@@ -1,33 +1,38 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
-  Antecedentes, Atencion, Cita, EstadoDiente, EstadoTratamiento, Horario, Odontologo,
+  Antecedentes, Atencion, Cita, EstadoDiente, EstadoTratamiento, Horario, Odontograma, Odontologo, Paciente,
   Pago, RecordatorioEnviado, Servicio, Tratamiento, Usuario,
 } from './types'
-import {
-  ATENCIONES, HORARIOS, ODONTOGRAMAS, ODONTOLOGOS, PACIENTES, PAGOS, SERVICIOS, TRATAMIENTOS, USUARIOS, crearCitas,
-} from './data/mock'
 import { Ctx, type NuevoPaciente, type Store, type SlotAgenda, type Toast } from './storeContext'
-import { sesion } from './lib/sesion'
+import { SIN_DATOS, cargarTodo, haciaDb, type Datos } from './data/repositorio'
+import { supabase } from './lib/supabase'
 import { DIAS, HORAS_ANTICIPACION, aMin, dateTimeISO, deMin, horasHasta, ocupaHorario, parseFecha, seSolapan } from './lib/utils'
 
-
-let seq = 1000
-const nuevoId = (p: string) => `${p}${++seq}`
+let seq = 0
+const nuevoId = () => crypto.randomUUID()
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [usuarios, setUsuarios] = useState(USUARIOS)
-  const [usuario, setUsuario] = useState<Usuario | null>(() => usuarios.find((u) => u.id === sesion.leer() && u.activo) ?? null)
-  const [pacientes, setPacientes] = useState(PACIENTES)
-  const [odontologos, setOdontologos] = useState(ODONTOLOGOS)
-  const [horarios, setHorarios] = useState(HORARIOS)
-  const [citas, setCitas] = useState(crearCitas)
-  const [atenciones, setAtenciones] = useState(ATENCIONES)
-  const [tratamientos, setTratamientos] = useState(TRATAMIENTOS)
-  const [pagos, setPagos] = useState(PAGOS)
-  const [servicios, setServicios] = useState(SERVICIOS)
-  const [odontogramas, setOdontogramas] = useState(ODONTOGRAMAS)
+  /** undefined: aún se verifica la sesión · null: sin sesión */
+  const [authId, setAuthId] = useState<string | null | undefined>(undefined)
+  /** Id del usuario cuyos datos ya se cargaron */
+  const [cargadoPara, setCargadoPara] = useState<string | null>(null)
+  const [usuarios, setUsuarios] = useState<Usuario[]>([])
+  const [pacientes, setPacientes] = useState<Paciente[]>([])
+  const [odontologos, setOdontologos] = useState<Odontologo[]>([])
+  const [horarios, setHorarios] = useState<Horario[]>([])
+  const [citas, setCitas] = useState<Cita[]>([])
+  const [atenciones, setAtenciones] = useState<Atencion[]>([])
+  const [tratamientos, setTratamientos] = useState<Tratamiento[]>([])
+  const [pagos, setPagos] = useState<Pago[]>([])
+  const [servicios, setServicios] = useState<Servicio[]>([])
+  const [odontogramas, setOdontogramas] = useState<Record<string, Odontograma>>({})
   const [recordatorios, setRecordatorios] = useState<RecordatorioEnviado[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
+  /** Las escrituras a Supabase se encadenan para que lleguen en el mismo orden en que se hicieron */
+  const cola = useRef<Promise<unknown>>(Promise.resolve())
+
+  const usuario = useMemo(() => usuarios.find((u) => u.id === authId && u.activo) ?? null, [usuarios, authId])
+  const cargando = authId === undefined || (authId !== null && cargadoPara !== authId)
 
   const aviso = useCallback((msg: string, tipo: Toast['tipo'] = 'ok') => {
     const id = ++seq
@@ -35,21 +40,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
   }, [])
 
-  const login = useCallback((u: Usuario) => {
-    sesion.guardar(u.id)
-    setUsuario(u)
+  const aplicar = useCallback((d: Datos) => {
+    setUsuarios(d.usuarios); setPacientes(d.pacientes); setOdontologos(d.odontologos); setHorarios(d.horarios)
+    setCitas(d.citas); setRecordatorios(d.recordatorios); setAtenciones(d.atenciones); setTratamientos(d.tratamientos)
+    setServicios(d.servicios); setPagos(d.pagos); setOdontogramas(d.odontogramas)
   }, [])
 
-  const logout = useCallback(() => {
-    sesion.borrar()
-    setUsuario(null)
+  const recargar = useCallback(async () => {
+    try {
+      aplicar(await cargarTodo())
+    } catch (e) {
+      aviso(`No se pudieron actualizar los datos: ${e instanceof Error ? e.message : 'error de conexión'}`, 'error')
+    }
+  }, [aplicar, aviso])
+
+  /** Envía un cambio a Supabase; si falla avisa y vuelve a leer los datos reales */
+  const persistir = useCallback((op: () => PromiseLike<{ error: { message: string } | null }>) => {
+    cola.current = cola.current.then(async () => {
+      try {
+        const { error } = await op()
+        if (error) throw new Error(error.message)
+      } catch (e) {
+        aviso(`No se pudo guardar: ${e instanceof Error ? e.message : 'error de conexión'}`, 'error')
+        await recargar()
+      }
+    })
+  }, [aviso, recargar])
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_evento, sesion) => {
+      setAuthId(sesion?.user.id ?? null)
+      if (!sesion) aplicar(SIN_DATOS)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [aplicar])
+
+  useEffect(() => {
+    if (authId === undefined) return
+    if (authId === null) return
+    let vigente = true
+    const rechazar = (msg: string) => { aviso(msg, 'error'); void supabase.auth.signOut() }
+    cargarTodo()
+      .then((d) => {
+        if (!vigente) return
+        aplicar(d)
+        if (d.usuarios.some((u) => u.id === authId && u.activo)) setCargadoPara(authId)
+        else rechazar('Tu usuario está inactivo o no tiene un perfil asignado. Contacta al administrador.')
+      })
+      .catch((e) => vigente && rechazar(`No se pudieron cargar los datos: ${e instanceof Error ? e.message : 'error de conexión'}`))
+    return () => { vigente = false }
+  }, [authId, aplicar, aviso])
+
+  const entrar = useCallback(async (email: string, clave: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: clave })
+    return error ? 'Correo o contraseña incorrectos.' : null
   }, [])
 
-  const cambiarUsuario = useCallback((id: string) => {
-    const u = usuarios.find((x) => x.id === id)
-    if (u) login(u)
-    return u
-  }, [usuarios, login])
+  const logout = useCallback(() => { void supabase.auth.signOut() }, [])
 
   const docExiste = useCallback(
     (tipo: string, doc: string, ignorarId?: string) =>
@@ -62,16 +109,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const actual = pacientes.find((p) => p.id === id)!
       const upd = { ...actual, ...data, id }
       setPacientes((ps) => ps.map((p) => (p.id === id ? upd : p)))
+      persistir(() => supabase.from('pacientes').upsert(haciaDb.paciente(upd)))
       return upd
     }
-    const nuevo = { ...data, id: nuevoId('p') }
+    const nuevo = { ...data, id: nuevoId() }
     setPacientes((ps) => [...ps, nuevo])
+    persistir(() => supabase.from('pacientes').insert(haciaDb.paciente(nuevo)))
     return nuevo
-  }, [pacientes])
+  }, [pacientes, persistir])
 
   const guardarAntecedentes = useCallback((pacienteId: string, a: Antecedentes) => {
     setPacientes((ps) => ps.map((p) => (p.id === pacienteId ? { ...p, antecedentes: a } : p)))
-  }, [])
+    persistir(() => supabase.from('pacientes').update({ alergias: a.alergias, enfermedades: a.enfermedades, medicacion: a.medicacion }).eq('id', pacienteId))
+  }, [persistir])
 
   /** Citas programadas que todavía no ocurren para un odontólogo */
   const citasPendientes = useCallback((odontologoId: string) => {
@@ -84,10 +134,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const desactiva = !o.activo && odontologos.find((x) => x.id === id)?.activo
       const n = desactiva ? citasPendientes(id).length : 0
       if (n > 0) return `No se puede desactivar: tiene ${n} cita(s) programada(s). Reprográmalas o cancélalas primero.`
-      setOdontologos((os) => os.map((x) => (x.id === id ? { ...x, ...o } : x)))
-    } else setOdontologos((os) => [...os, { ...o, id: nuevoId('o') }])
+      const upd = { ...odontologos.find((x) => x.id === id)!, ...o }
+      setOdontologos((os) => os.map((x) => (x.id === id ? upd : x)))
+      persistir(() => supabase.from('odontologos').upsert(haciaDb.odontologo(upd)))
+    } else {
+      const nuevo = { ...o, id: nuevoId() }
+      setOdontologos((os) => [...os, nuevo])
+      persistir(() => supabase.from('odontologos').insert(haciaDb.odontologo(nuevo)))
+    }
     return null
-  }, [odontologos, citasPendientes])
+  }, [odontologos, citasPendientes, persistir])
 
   const agregarHorario = useCallback((h: Omit<Horario, 'id'>) => {
     const ini = aMin(h.inicio)
@@ -98,9 +154,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (x) => x.odontologoId === h.odontologoId && x.dia === h.dia && ini < aMin(x.fin) && aMin(x.inicio) < fin,
     )
     if (choque) return `Conflicto: se cruza con el turno ${choque.inicio}–${choque.fin} ya asignado ese día.`
-    setHorarios((hs) => [...hs, { ...h, id: nuevoId('h') }])
+    const nuevo = { ...h, id: nuevoId() }
+    setHorarios((hs) => [...hs, nuevo])
+    persistir(() => supabase.from('horarios').insert(haciaDb.horario(nuevo)))
     return null
-  }, [horarios])
+  }, [horarios, persistir])
 
   const quitarHorario = useCallback((id: string) => {
     const h = horarios.find((x) => x.id === id)
@@ -111,8 +169,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ).length
     if (n > 0) return `No se puede quitar el turno del ${DIAS[h.dia].toLowerCase()} ${h.inicio}–${h.fin}: tiene ${n} cita(s) programada(s). Reprográmalas o cancélalas primero.`
     setHorarios((hs) => hs.filter((x) => x.id !== id))
+    persistir(() => supabase.from('horarios').delete().eq('id', id))
     return null
-  }, [horarios, citasPendientes])
+  }, [horarios, citasPendientes, persistir])
 
   /** HU26: cita del odontólogo que se superpone con el bloque (compara intervalos, no solo la hora de inicio) */
   const conflictoCita = useCallback((odontologoId: string, fecha: string, hora: string, ignorarCitaId?: string) =>
@@ -170,9 +229,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (conflictoCita(c.odontologoId, fecha, hm)) return 'Conflicto de horario: el odontólogo ya tiene una cita en ese bloque.'
     if (conflictoPaciente(c.pacienteId, fecha, hm)) return 'Conflicto de horario: el paciente ya tiene otra cita a esa hora.'
     if (!slotsDisponibles(c.odontologoId, fecha).includes(hm)) return 'Ese horario no está disponible. Elige otro bloque.'
-    setCitas((cs) => [...cs, { ...c, id: nuevoId('c'), estado: 'Programada', duracion: 30 }])
+    const nueva: Cita = { ...c, id: nuevoId(), estado: 'Programada', duracion: 30 }
+    setCitas((cs) => [...cs, nueva])
+    persistir(() => supabase.from('citas').insert(haciaDb.cita(nueva)))
     return null
-  }, [slotsDisponibles, conflictoCita, conflictoPaciente])
+  }, [slotsDisponibles, conflictoCita, conflictoPaciente, persistir])
 
   /** HU05 / HU11: el paciente respeta el plazo de anticipación; nadie reprograma una cita que ya pasó */
   const bloqueoReprogramacion = useCallback((c: Cita) => {
@@ -191,16 +252,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (conflictoCita(odontologoId, fecha, hora, id)) return 'Conflicto de horario: el odontólogo ya tiene una cita en ese bloque.'
     if (conflictoPaciente(actual.pacienteId, fecha, hora, id)) return 'Conflicto de horario: el paciente ya tiene otra cita a esa hora.'
     if (!slotsDisponibles(odontologoId, fecha, id).includes(hora)) return 'El odontólogo no tiene disponibilidad en ese horario.'
-    setCitas((cs) => cs.map((c) => (c.id === id ? { ...c, odontologoId, inicio: `${fecha}T${hora}`, estado: 'Programada' } : c)))
+    const inicio = `${fecha}T${hora}`
+    setCitas((cs) => cs.map((c) => (c.id === id ? { ...c, odontologoId, inicio, estado: 'Programada' } : c)))
+    persistir(() => supabase.from('citas').update({ odontologo_id: odontologoId, inicio, estado: 'Programada' }).eq('id', id))
     return null
-  }, [citas, slotsDisponibles, conflictoCita, conflictoPaciente, bloqueoReprogramacion])
+  }, [citas, slotsDisponibles, conflictoCita, conflictoPaciente, bloqueoReprogramacion, persistir])
 
   const cancelarCita = useCallback((id: string) => {
     const c = citas.find((x) => x.id === id)!
     const estado = horasHasta(c.inicio) >= HORAS_ANTICIPACION ? 'Cancelada' : 'Perdida'
     setCitas((cs) => cs.map((x) => (x.id === id ? { ...x, estado } : x)))
+    persistir(() => supabase.from('citas').update({ estado }).eq('id', id))
     return estado
-  }, [citas])
+  }, [citas, persistir])
 
   /** HU27: asistencia (también permite revertir a Programada) */
   const registrarAsistencia = useCallback((id: string, estado: 'Asistió' | 'No asistió' | 'Programada') => {
@@ -208,32 +272,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!cita) return 'La cita no existe.'
     if (estado !== 'Programada' && horasHasta(cita.inicio) > 0) return 'Aún no llega la hora de la cita: no se puede registrar la asistencia.'
     setCitas((cs) => cs.map((c) => (c.id === id ? { ...c, estado } : c)))
+    persistir(() => supabase.from('citas').update({ estado }).eq('id', id))
     return null
-  }, [citas])
+  }, [citas, persistir])
 
   /** HU28: envío manual de recordatorio desde Recepción */
   const enviarRecordatorio = useCallback((citaId: string, canal: 'WhatsApp' | 'Correo' = 'WhatsApp') => {
-    setRecordatorios((rs) => [...rs, { id: nuevoId('r'), citaId, enviado: dateTimeISO(new Date()), canal }])
-  }, [])
+    const id = nuevoId()
+    setRecordatorios((rs) => [...rs, { id, citaId, enviado: dateTimeISO(new Date()), canal }])
+    persistir(() => supabase.from('recordatorios').insert({ id, cita_id: citaId, canal }))
+  }, [persistir])
 
   const guardarAtencion = useCallback((a: Omit<Atencion, 'id'>) => {
-    setAtenciones((as) => [...as, { ...a, id: nuevoId('a') }])
-  }, [])
+    const nueva = { ...a, id: nuevoId() }
+    setAtenciones((as) => [...as, nueva])
+    persistir(() => supabase.from('atenciones').insert(haciaDb.atencion(nueva)))
+  }, [persistir])
 
   /** HU15: el paciente debe tener una atención registrada */
   const agregarTratamiento = useCallback((t: Omit<Tratamiento, 'id'>) => {
     if (!atenciones.some((a) => a.pacienteId === t.pacienteId)) return 'El paciente necesita una atención registrada antes de indicarle un tratamiento.'
-    setTratamientos((ts) => [...ts, { ...t, id: nuevoId('t') }])
+    const nuevo = { ...t, id: nuevoId() }
+    setTratamientos((ts) => [...ts, nuevo])
+    persistir(() => supabase.from('tratamientos').insert(haciaDb.tratamiento(nuevo)))
     return null
-  }, [atenciones])
+  }, [atenciones, persistir])
 
   const cambiarEstadoTratamiento = useCallback((id: string, estado: EstadoTratamiento) => {
     setTratamientos((ts) => ts.map((t) => (t.id === id ? { ...t, estado } : t)))
-  }, [])
+    persistir(() => supabase.from('tratamientos').update({ estado }).eq('id', id))
+  }, [persistir])
 
   const marcarDiente = useCallback((pacienteId: string, pieza: string, estado: EstadoDiente) => {
     setOdontogramas((o) => ({ ...o, [pacienteId]: { ...(o[pacienteId] ?? {}), [pieza]: estado } }))
-  }, [])
+    persistir(() => estado === 'Sano'
+      ? supabase.from('odontograma_dientes').delete().eq('paciente_id', pacienteId).eq('pieza', pieza)
+      : supabase.from('odontograma_dientes').upsert({ paciente_id: pacienteId, pieza, estado }))
+  }, [persistir])
 
   const saldoTratamiento = useCallback((id: string) => {
     const t = tratamientos.find((x) => x.id === id)
@@ -244,29 +319,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const registrarPago = useCallback((p: Omit<Pago, 'id' | 'serie' | 'correlativo'>) => {
     const correlativo = Math.max(0, ...pagos.map((x) => x.correlativo)) + 1
-    const nuevo: Pago = { ...p, id: nuevoId('pg'), serie: 'B001', correlativo }
+    const nuevo: Pago = { ...p, id: nuevoId(), serie: 'B001', correlativo }
     setPagos((ps) => [...ps, nuevo])
+    persistir(() => supabase.from('pagos').insert(haciaDb.pago(nuevo)))
     return nuevo
-  }, [pagos])
+  }, [pagos, persistir])
 
   const actualizarUsuario = useCallback((id: string, cambios: Partial<Usuario>) => {
     setUsuarios((us) => us.map((u) => (u.id === id ? { ...u, ...cambios } : u)))
-  }, [])
+    persistir(() => supabase.from('perfiles').update({ rol: cambios.rol, activo: cambios.activo, nombre: cambios.nombre }).eq('id', id))
+  }, [persistir])
 
   const guardarServicio = useCallback((s: Omit<Servicio, 'id'>, id?: string) => {
-    if (id) setServicios((ss) => ss.map((x) => (x.id === id ? { ...x, ...s } : x)))
-    else setServicios((ss) => [...ss, { ...s, id: nuevoId('s') }])
-  }, [])
+    const servicio = { ...s, id: id ?? nuevoId() }
+    setServicios((ss) => (id ? ss.map((x) => (x.id === id ? servicio : x)) : [...ss, servicio]))
+    persistir(() => supabase.from('servicios').upsert(haciaDb.servicio(servicio)))
+  }, [persistir])
 
   const value: Store = useMemo(() => ({
-    usuario, login, logout, cambiarUsuario,
+    usuario, cargando, entrar, logout,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
     slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,
     agregarTratamiento, cambiarEstadoTratamiento, marcarDiente, saldoTratamiento, registrarPago,
     actualizarUsuario, guardarServicio, toasts, aviso,
   }), [
-    usuario, login, logout, cambiarUsuario,
+    usuario, cargando, entrar, logout,
     usuarios, pacientes, odontologos, horarios, citas, atenciones, tratamientos, pagos, servicios, odontogramas,
     docExiste, guardarPaciente, guardarAntecedentes, guardarOdontologo, agregarHorario, quitarHorario,
     slotsDisponibles, crearCita, reprogramarCita, cancelarCita, registrarAsistencia, agendaDia, conflictoCita, conflictoPaciente, bloqueoReprogramacion, recordatorios, enviarRecordatorio, guardarAtencion,

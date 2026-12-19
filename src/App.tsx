@@ -4,7 +4,7 @@ import { StoreProvider } from './store'
 import { PERMISOS, paginaInicial, useStore } from './storeContext'
 import { rutaDe } from './lib/rutas'
 import { Layout } from './components/Layout'
-import { Toasts } from './components/ui'
+import { Cargando, Toasts } from './components/ui'
 import { Login } from './pages/Login'
 import { Dashboard } from './pages/Dashboard'
 import { Pacientes } from './pages/Pacientes'
@@ -29,8 +29,9 @@ const PANTALLAS: Record<Pagina, ReactElement> = {
 
 /** Exige sesión iniciada; si no hay, envía a /login recordando a dónde quería ir */
 function RutaPrivada() {
-  const { usuario } = useStore()
+  const { usuario, cargando } = useStore()
   const ubicacion = useLocation()
+  if (cargando) return <Cargando />
   if (!usuario) return <Navigate to="/login" replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
   return <Layout><Outlet /></Layout>
 }
@@ -45,8 +46,9 @@ function RutaConPermiso({ pagina }: { pagina: Pagina }) {
 
 /** /login y / : con sesión van a la pantalla pedida (o la inicial del rol) */
 function RutaLogin() {
-  const { usuario } = useStore()
+  const { usuario, cargando } = useStore()
   const desde = (useLocation().state as { desde?: string } | null)?.desde
+  if (cargando) return <Cargando />
   if (!usuario) return <Login />
   return <Navigate to={desde ?? rutaDe(paginaInicial(usuario.rol))} replace />
 }

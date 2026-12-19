@@ -9,6 +9,7 @@ import { Logo } from './ui'
 import { Campana } from './Recordatorios'
 import { PERMISOS, ROL_LABEL, paginaInicial, useStore } from '../storeContext'
 import { paginaDeRuta, rutaDe } from '../lib/rutas'
+import { CLAVE_DEMO, CUENTAS_DEMO } from '../data/demo'
 
 const NAV: Record<Pagina, { label: string; icon: typeof Users }> = {
   dashboard: { label: 'Dashboard', icon: LayoutDashboard },
@@ -22,7 +23,7 @@ const NAV: Record<Pagina, { label: string; icon: typeof Users }> = {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { usuario, usuarios, cambiarUsuario, logout } = useStore()
+  const { usuario, entrar, logout } = useStore()
   const navigate = useNavigate()
   const pagina = paginaDeRuta(useLocation().pathname)
   const [colapsado, setColapsado] = useState(false)
@@ -85,16 +86,16 @@ export function Layout({ children }: { children: ReactNode }) {
             <label className="flex items-center gap-2 text-xs text-slate-500">
               <span className="hidden sm:inline">Rol (demo):</span>
               <select
-                value={usuario.id}
-                onChange={(e) => {
-                  const u = cambiarUsuario(e.target.value)
-                  if (u) navigate(rutaDe(paginaInicial(u.rol)))
+                value={usuario.email}
+                onChange={async (e) => {
+                  const cuenta = CUENTAS_DEMO.find((c) => c.email === e.target.value)
+                  if (cuenta && !(await entrar(cuenta.email, CLAVE_DEMO))) navigate(rutaDe(paginaInicial(cuenta.rol)))
                 }}
                 className="max-w-[190px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100"
                 aria-label="Cambiar rol de demostración"
               >
-                {usuarios.filter((u) => u.activo).map((u) => (
-                  <option key={u.id} value={u.id}>{ROL_LABEL[u.rol]} — {u.nombre.replace(/ \(.*\)/, '')}</option>
+                {CUENTAS_DEMO.map((c) => (
+                  <option key={c.email} value={c.email}>{ROL_LABEL[c.rol]} — {c.nombre}</option>
                 ))}
               </select>
             </label>

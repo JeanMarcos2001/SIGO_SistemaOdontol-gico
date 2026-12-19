@@ -1,5 +1,5 @@
 import type {
-  Atencion, Cita, Horario, MetodoPago, Odontograma, Odontologo, Pago, Paciente, Servicio, Tratamiento, Usuario,
+  Atencion, Cita, Horario, MetodoPago, Odontograma, Odontologo, Pago, Paciente, Servicio, Tratamiento,
 } from '../types'
 import { addDias, dateTimeISO, diaHabil, fechaISO } from '../lib/utils'
 
@@ -24,15 +24,6 @@ export const CIE10 = [
   { codigo: 'K07.2', nombre: 'Anomalías de la relación entre los arcos dentarios' },
   { codigo: 'K08.1', nombre: 'Pérdida de dientes por extracción o enfermedad periodontal' },
   { codigo: 'K01.1', nombre: 'Diente impactado' },
-]
-
-export const USUARIOS: Usuario[] = [
-  { id: 'u1', nombre: 'Marcela Vidal (Administración)', email: 'admin@saludbucal.pe', rol: 'admin', activo: true },
-  { id: 'u2', nombre: 'Karen Salas (Recepción)', email: 'recepcion@saludbucal.pe', rol: 'recepcion', activo: true },
-  { id: 'u3', nombre: 'Dr. Carlos Mendoza', email: 'cmendoza@saludbucal.pe', rol: 'odontologo', activo: true, odontologoId: 'o1' },
-  { id: 'u4', nombre: 'Dra. Valeria Rojas', email: 'vrojas@saludbucal.pe', rol: 'odontologo', activo: true, odontologoId: 'o2' },
-  { id: 'u5', nombre: 'Pedro Aguilar (Caja)', email: 'caja@saludbucal.pe', rol: 'finanzas', activo: true },
-  { id: 'u6', nombre: 'Rosa Quispe (Paciente)', email: 'rquispe@correo.pe', rol: 'paciente', activo: true, pacienteId: 'p1' },
 ]
 
 export const ODONTOLOGOS: Odontologo[] = [
